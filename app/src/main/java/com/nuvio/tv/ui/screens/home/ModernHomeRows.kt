@@ -864,6 +864,13 @@ internal fun ModernRowSection(
 
         // When a poster in this row expands, ensure it scrolls fully into view.
         var isExpansionScrollActive by remember { mutableStateOf(false) }
+        val expandedCardWidthPx = with(density) {
+            if (useLandscapePosters) {
+                landscapeCatalogCardWidth.roundToPx()
+            } else {
+                (portraitCatalogCardHeight * (16f / 9f)).roundToPx()
+            }
+        }
         LaunchedEffect(row.key, effectiveExpandEnabled, rowItemCount) {
             if (!effectiveExpandEnabled) return@LaunchedEffect
             snapshotFlow { expandedCatalogFocusKey.value }
@@ -886,32 +893,14 @@ internal fun ModernRowSection(
                     val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == expandedIndex }
                         ?: return@collect
                     val viewportEnd = layoutInfo.viewportEndOffset
-                    val expandedItem = row.items.list[expandedIndex]
-                    val expandedMetrics = expandedItem.catalogCardMetrics(
-                        useLandscapePosters = useLandscapePosters,
-                        portraitCardWidth = portraitCatalogCardWidth,
-                        portraitCardHeight = portraitCatalogCardHeight,
-                        landscapeCardWidth = landscapeCatalogCardWidth,
-                        landscapeCardHeight = landscapeCatalogCardHeight
-                    )
-                    val expandedCardWidthPx = with(density) {
-                        if (useLandscapePosters) {
-                            expandedMetrics.width.roundToPx()
-                        } else {
-                            (expandedMetrics.height * (16f / 9f)).roundToPx()
-                        }
-                    }
                     val itemEndExpanded = itemInfo.offset + expandedCardWidthPx
                     if (itemEndExpanded > viewportEnd) {
                         // Scroll just enough to reveal the trailing edge plus a small margin.
                         // Flag prevents isBackdropExpandedLambda from collapsing during this scroll.
                         val overshoot = itemEndExpanded - viewportEnd + with(density) { 15.dp.roundToPx() }
                         isExpansionScrollActive = true
-                        try {
-                            rowListState.animateScrollBy(overshoot.toFloat())
-                        } finally {
-                            isExpansionScrollActive = false
-                        }
+                        rowListState.animateScrollBy(overshoot.toFloat())
+                        isExpansionScrollActive = false
                     }
                 }
         }
@@ -1126,13 +1115,14 @@ private fun ModernCarouselCard(
     } else {
         cardWidth
     }
-    val animatedCardWidthState = if (focusedPosterBackdropExpandEnabled) {
-        animateDpAsState(
+    var isFocused by remember { mutableStateOf(false) }
+    val animatedCardWidthState = when {
+        !focusedPosterBackdropExpandEnabled -> rememberUpdatedState(cardWidth)
+        !isFocused && !isBackdropExpanded -> rememberUpdatedState(cardWidth)
+        else -> animateDpAsState(
             targetValue = targetCardWidth,
             label = "modernCardWidth"
         )
-    } else {
-        rememberUpdatedState(cardWidth)
     }
     // Freeze the logo URL for row cards - enrichment updates must not cause flickering.
     // The first non-blank value wins and is never replaced.
@@ -1168,7 +1158,6 @@ private fun ModernCarouselCard(
         frozenBackdropUrl.value = enrichedBackdropUrl
     }
     val effectiveBackdropUrl = frozenBackdropUrl.value?.takeIf { !it.isPlaceholder() }
-    var isFocused by remember { mutableStateOf(false) }
     val payload = item.payload as? ModernPayload.CollectionFolder
     val isCollectionFolder = item.payload is ModernPayload.CollectionFolder
     val effectiveIgnoreLandscapePoster = alwaysShowLandscapeClearlogo
