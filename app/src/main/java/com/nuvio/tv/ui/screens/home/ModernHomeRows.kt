@@ -864,13 +864,6 @@ internal fun ModernRowSection(
 
         // When a poster in this row expands, ensure it scrolls fully into view.
         var isExpansionScrollActive by remember { mutableStateOf(false) }
-        val expandedCardWidthPx = with(density) {
-            if (useLandscapePosters) {
-                landscapeCatalogCardWidth.roundToPx()
-            } else {
-                (portraitCatalogCardHeight * (16f / 9f)).roundToPx()
-            }
-        }
         LaunchedEffect(row.key, effectiveExpandEnabled, rowItemCount) {
             if (!effectiveExpandEnabled) return@LaunchedEffect
             snapshotFlow { expandedCatalogFocusKey.value }
@@ -893,14 +886,32 @@ internal fun ModernRowSection(
                     val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == expandedIndex }
                         ?: return@collect
                     val viewportEnd = layoutInfo.viewportEndOffset
+                    val expandedItem = row.items.list[expandedIndex]
+                    val expandedMetrics = expandedItem.catalogCardMetrics(
+                        useLandscapePosters = useLandscapePosters,
+                        portraitCardWidth = portraitCatalogCardWidth,
+                        portraitCardHeight = portraitCatalogCardHeight,
+                        landscapeCardWidth = landscapeCatalogCardWidth,
+                        landscapeCardHeight = landscapeCatalogCardHeight
+                    )
+                    val expandedCardWidthPx = with(density) {
+                        if (useLandscapePosters) {
+                            expandedMetrics.width.roundToPx()
+                        } else {
+                            (expandedMetrics.height * (16f / 9f)).roundToPx()
+                        }
+                    }
                     val itemEndExpanded = itemInfo.offset + expandedCardWidthPx
                     if (itemEndExpanded > viewportEnd) {
                         // Scroll just enough to reveal the trailing edge plus a small margin.
                         // Flag prevents isBackdropExpandedLambda from collapsing during this scroll.
                         val overshoot = itemEndExpanded - viewportEnd + with(density) { 15.dp.roundToPx() }
                         isExpansionScrollActive = true
-                        rowListState.animateScrollBy(overshoot.toFloat())
-                        isExpansionScrollActive = false
+                        try {
+                            rowListState.animateScrollBy(overshoot.toFloat())
+                        } finally {
+                            isExpansionScrollActive = false
+                        }
                     }
                 }
         }
